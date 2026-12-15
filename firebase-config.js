@@ -17,7 +17,7 @@ export const firebaseConfig = {
 // Client ID OAuth (para conectar o Google Drive).
 // Fica em: Google Cloud Console → APIs e serviços → Credenciais.
 // Veja o passo a passo no README.md, parte "Conectar o Drive".
-export const googleClientId = "COLE_AQUI_O_CLIENT_ID.apps.googleusercontent.com";
+export const googleClientId = "528899980870-55s26g1tufldqn373cdrom3clbh42o6l.apps.googleusercontent.com";
 
 // E-mails que podem entrar no sistema (o seu e o do seu sócio).
 // Só quem estiver nesta lista consegue acessar, mesmo logando com Google.
