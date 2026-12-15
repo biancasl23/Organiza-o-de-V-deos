@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Organização de Vídeos</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+
+  <!-- Tela: falta configurar o Firebase -->
+  <section id="setup-screen" class="center-screen hidden">
+    <div class="card center-card">
+      <h1>🎬 Organização de Vídeos</h1>
+      <p><strong>Quase lá!</strong> Falta só colar a configuração do Firebase.</p>
+      <p>Abra o arquivo <code>js/firebase-config.js</code> e troque os valores
+         <code>COLE_AQUI...</code> pelos dados do seu projeto, seguindo o
+         passo a passo do <code>README.md</code>.</p>
+      <p class="muted">Depois de salvar e publicar de novo, esta tela some e aparece o login.</p>
+    </div>
+  </section>
+
+  <!-- Tela: login -->
+  <section id="login-screen" class="center-screen hidden">
+    <div class="card center-card">
+      <h1>🎬 Organização de Vídeos</h1>
+      <p>Entre com sua conta do Google para acessar as demandas
+         Non-Shop e TikTok Shop.</p>
+      <button id="login-btn" class="btn btn-primary btn-big">Entrar com Google</button>
+      <p id="login-error" class="error hidden"></p>
+      <p class="muted">Acesso restrito aos e-mails autorizados.</p>
+    </div>
+  </section>
+
+  <!-- App -->
+  <div id="app-screen" class="hidden">
+    <header class="topbar">
+      <div class="topbar-title">🎬 Organização de Vídeos</div>
+      <div class="topbar-user">
+        <span id="user-email" class="muted"></span>
+        <button id="logout-btn" class="btn btn-ghost">Sair</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Contadores -->
+      <section id="counters" class="counters"></section>
+
+      <!-- Abas -->
+      <nav class="tabs" id="tabs">
+        <button data-tab="todos" class="tab active">Todos</button>
+        <button data-tab="para_editar" class="tab">Para editar</button>
+        <button data-tab="editado" class="tab">Editados</button>
+        <button data-tab="entregue" class="tab">Entregues</button>
+        <button data-tab="postado" class="tab">Postados</button>
+        <button data-tab="drive" class="tab">📁 Drive</button>
+      </nav>
+
+      <!-- Área de vídeos -->
+      <section id="videos-area">
+        <div class="toolbar">
+          <input id="search" type="search" placeholder="Buscar por título ou número…" />
+          <select id="filter-category">
+            <option value="">Todas as categorias</option>
+            <option value="non_shop">Non-Shop</option>
+            <option value="tiktok_shop">TikTok Shop</option>
+          </select>
+          <button id="add-btn" class="btn btn-primary">+ Nova demanda</button>
+        </div>
+
+        <div id="batch-bar" class="batch-bar hidden">
+          <span id="batch-count"></span>
+          <button id="batch-advance" class="btn btn-small">Avançar etapa</button>
+          <button id="batch-delete" class="btn btn-small btn-danger">Excluir</button>
+          <button id="batch-clear" class="btn btn-small btn-ghost">Limpar seleção</button>
+        </div>
+
+        <div id="video-list" class="video-list"></div>
+        <p id="empty-msg" class="muted center hidden">Nenhum vídeo aqui ainda.</p>
+      </section>
+
+      <!-- Área Drive -->
+      <section id="drive-area" class="hidden">
+        <div class="card">
+          <h2>Enviar vídeo pronto pro Drive</h2>
+          <p class="muted">Ao enviar, a demanda vinculada é marcada como
+             <strong>Entregue</strong> automaticamente. O arquivo vai renomeado
+             e organizado na pasta da categoria.</p>
+
+          <label>Demanda vinculada
+            <select id="drive-video-select"></select>
+          </label>
+
+          <label>Arquivo do vídeo
+            <input id="drive-file" type="file" accept="video/*,.mov,.mp4,.mkv" />
+          </label>
+
+          <div id="drive-progress-wrap" class="hidden">
+            <div class="progress"><div id="drive-progress-bar"></div></div>
+            <p id="drive-progress-text" class="muted"></p>
+          </div>
+
+          <p id="drive-error" class="error hidden"></p>
+          <p id="drive-success" class="success hidden"></p>
+
+          <button id="drive-upload-btn" class="btn btn-primary btn-big">
+            Enviar pro Drive
+          </button>
+          <p class="muted small">Na primeira vez, o Google vai pedir autorização
+             para acessar o seu Drive. Cada pessoa conecta o próprio Drive.</p>
+        </div>
+
+        <div class="card">
+          <h2>Vídeos prontos no Drive</h2>
+          <p id="drive-folder-link" class="muted"></p>
+          <div id="drive-list"></div>
+          <p id="drive-empty" class="muted center hidden">Nenhum vídeo enviado ainda.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: nova demanda -->
+  <div id="add-modal" class="modal hidden">
+    <div class="modal-card">
+      <h2>Nova demanda</h2>
+      <label>Categoria
+        <select id="add-category">
+          <option value="non_shop">Non-Shop</option>
+          <option value="tiktok_shop">TikTok Shop</option>
+        </select>
+      </label>
+      <label>Título
+        <input id="add-title" type="text" placeholder="Ex.: Podcast" />
+      </label>
+      <label>Quantidade (cria vídeos numerados em leva)
+        <input id="add-quantity" type="number" min="1" max="100" value="1" />
+      </label>
+      <label>Etapa inicial
+        <select id="add-stage">
+          <option value="para_editar">Para editar</option>
+          <option value="editado">Editado</option>
+        </select>
+      </label>
+      <label>Prazo (opcional)
+        <input id="add-deadline" type="date" />
+      </label>
+      <p class="muted small">“Entregue” não é manual: acontece sozinho quando o
+         vídeo é enviado pro Drive.</p>
+      <div class="modal-actions">
+        <button id="add-cancel" class="btn btn-ghost">Cancelar</button>
+        <button id="add-save" class="btn btn-primary">Cadastrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: editar demanda -->
+  <div id="edit-modal" class="modal hidden">
+    <div class="modal-card">
+      <h2>Editar demanda</h2>
+      <label>Título <input id="edit-title" type="text" /></label>
+      <label>Categoria
+        <select id="edit-category">
+          <option value="non_shop">Non-Shop</option>
+          <option value="tiktok_shop">TikTok Shop</option>
+        </select>
+      </label>
+      <label>Etapa
+        <select id="edit-stage"></select>
+      </label>
+      <p class="muted small">“Entregue” só acontece automaticamente pelo envio ao Drive.</p>
+      <div class="date-grid">
+        <label>Para editar <input id="edit-date-para_editar" type="date" /></label>
+        <label>Editado <input id="edit-date-editado" type="date" /></label>
+        <label>Entregue <input id="edit-date-entregue" type="date" disabled /></label>
+        <label>Postado <input id="edit-date-postado" type="date" /></label>
+      </div>
+      <label>Prazo <input id="edit-deadline" type="date" /></label>
+      <label>Link <input id="edit-link" type="url" placeholder="https://…" /></label>
+      <label>Observações <textarea id="edit-notes" rows="3"></textarea></label>
+      <div class="modal-actions">
+        <button id="edit-delete" class="btn btn-danger">Excluir</button>
+        <span class="spacer"></span>
+        <button id="edit-cancel" class="btn btn-ghost">Cancelar</button>
+        <button id="edit-save" class="btn btn-primary">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+rules_version = '2';
+
+// ============================================================
+// Regras de segurança do Firestore.
+// TROQUE os e-mails de exemplo pelos e-mails reais (os mesmos
+// da lista authorizedEmails em js/firebase-config.js).
+// Só esses e-mails conseguem ler e escrever nos dados.
+// ============================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function autorizado() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          'biancasousaleandro@gmail.com',
+          'helitonsousashop@gmail.com'
+        ];
+    }
+
+    match /videos/{videoId} {
+      allow read, write: if autorizado();
+    }
+
+    match /driveUploads/{uploadId} {
+      allow read, write: if autorizado();
+    }
+
+    match /settings/{docId} {
+      allow read, write: if autorizado();
+    }
+
+    // Todo o resto fica bloqueado.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

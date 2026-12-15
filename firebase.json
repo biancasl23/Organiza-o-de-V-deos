@@ -1,0 +1,1 @@
+{"firestore":{"rules":"firestore.rules"},"hosting":{"ignore":["firebase.json","firestore.rules","README.md","**/.*","**/node_modules/**"],"public":".","rewrites":[{"destination":"/index.html","source":"**"}]}}
