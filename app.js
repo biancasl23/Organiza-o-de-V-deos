@@ -101,6 +101,7 @@ function subscribe() {
       uploads = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       renderDriveList();
       renderDriveSelect();
+      render(); // atualiza os links do Drive nos cartões (aba Postados)
     })
   );
   unsubscribers.push(
@@ -143,8 +144,14 @@ function renderCounters() {
 function visibleVideos() {
   const term = $("search").value.trim().toLowerCase();
   const cat = $("filter-category").value;
-  return videos.filter((v) => {
-    if (activeTab !== "todos" && activeTab !== "drive" && v.stage !== activeTab) return false;
+  const list = videos.filter((v) => {
+    // Aba Postados: mostra os entregues (aguardando postagem) E os já postados,
+    // pra dar baixa ali mesmo. Nas outras abas, filtra pela etapa da aba.
+    if (activeTab === "postado") {
+      if (v.stage !== "entregue" && v.stage !== "postado") return false;
+    } else if (activeTab !== "todos" && activeTab !== "drive" && v.stage !== activeTab) {
+      return false;
+    }
     if (cat && v.category !== cat) return false;
     if (term) {
       const hay = `${v.title} ${v.number} ${String(v.number).padStart(3, "0")}`.toLowerCase();
@@ -152,6 +159,23 @@ function visibleVideos() {
     }
     return true;
   });
+  if (activeTab === "postado") {
+    // Primeiro quem aguarda postagem (entrega mais antiga primeiro = fila),
+    // depois os já postados (postagem mais recente primeiro).
+    const aguardando = list
+      .filter((v) => v.stage === "entregue")
+      .sort((a, b) => (a.stageDates?.entregue || "").localeCompare(b.stageDates?.entregue || ""));
+    const postados = list
+      .filter((v) => v.stage === "postado")
+      .sort((a, b) => (b.stageDates?.postado || "").localeCompare(a.stageDates?.postado || ""));
+    return [...aguardando, ...postados];
+  }
+  return list;
+}
+
+// Upload do Drive vinculado à demanda (o mais recente), se houver.
+function driveUploadFor(v) {
+  return uploads.find((u) => u.videoId === v.id && u.webViewLink) || null;
 }
 
 function stageButtons(v) {
@@ -162,12 +186,52 @@ function stageButtons(v) {
     btns.push(`<button class="btn btn-small btn-primary" data-act="send-drive" data-id="${v.id}">📁 Enviar pelo Drive</button>`);
     btns.push(`<button class="btn btn-small" data-act="back" data-id="${v.id}">← Voltar</button>`);
   } else if (v.stage === "entregue") {
-    btns.push(`<button class="btn btn-small btn-primary" data-act="advance" data-id="${v.id}">Marcar postado ✓</button>`);
+    btns.push(activeTab === "postado"
+      ? `<button class="btn btn-small btn-primary" data-act="advance" data-id="${v.id}">✓ Dar baixa — já postei</button>`
+      : `<button class="btn btn-small btn-primary" data-act="advance" data-id="${v.id}">Marcar postado ✓</button>`);
   } else if (v.stage === "postado") {
-    btns.push(`<button class="btn btn-small" data-act="back" data-id="${v.id}">← Voltar pra Entregue</button>`);
+    btns.push(activeTab === "postado"
+      ? `<button class="btn btn-small" data-act="back" data-id="${v.id}">↩ Desfazer baixa</button>`
+      : `<button class="btn btn-small" data-act="back" data-id="${v.id}">← Voltar pra Entregue</button>`);
   }
   btns.push(`<button class="btn btn-small btn-ghost" data-act="edit" data-id="${v.id}">Editar</button>`);
   return btns.join("");
+}
+
+function videoCard(v) {
+  const overdue = v.deadline && v.deadline < today() &&
+    v.stage !== "entregue" && v.stage !== "postado";
+  const dates = STAGE_ORDER
+    .filter((s) => v.stageDates?.[s])
+    .map((s) => `${STAGES[s]}: ${fmtDate(v.stageDates[s])}`)
+    .join(" · ");
+  // Na aba Postados o selo mostra a situação da postagem.
+  let stageBadge = `<span class="badge badge-stage">${STAGES[v.stage] || v.stage}</span>`;
+  if (activeTab === "postado" && v.stage === "entregue") {
+    stageBadge = `<span class="badge badge-aguardando">⏳ Aguardando postagem</span>`;
+  } else if (activeTab === "postado" && v.stage === "postado") {
+    stageBadge = `<span class="badge badge-postado">✓ Postado${v.stageDates?.postado ? " · " + fmtDate(v.stageDates.postado) : ""}</span>`;
+  }
+  const up = activeTab === "postado" ? driveUploadFor(v) : null;
+  return `
+  <article class="video-card">
+    <input type="checkbox" data-select="${v.id}" ${selected.has(v.id) ? "checked" : ""} />
+    <div class="video-main">
+      <div class="video-title">
+        <span class="badge badge-${v.category}">${CATEGORIES[v.category] || v.category}</span>
+        ${stageBadge}
+        Vídeo ${String(v.number).padStart(3, "0")} — ${esc(v.title)}
+      </div>
+      <div class="video-meta">
+        ${dates ? esc(dates) : ""}
+        ${v.deadline ? ` · Prazo: <span class="${overdue ? "overdue" : ""}">${fmtDate(v.deadline)}${overdue ? " (atrasado!)" : ""}</span>` : ""}
+        ${up ? `<br>📁 <a class="drive-link" href="${esc(up.webViewLink)}" target="_blank" rel="noopener">Abrir no Drive</a> <span class="muted small">${esc(up.fileName || "")}</span>` : ""}
+        ${v.link ? ` · <a href="${esc(v.link)}" target="_blank" rel="noopener">link</a>` : ""}
+        ${v.notes ? `<br>${esc(v.notes)}` : ""}
+      </div>
+      <div class="video-actions">${stageButtons(v)}</div>
+    </div>
+  </article>`;
 }
 
 function render() {
@@ -175,32 +239,18 @@ function render() {
   renderDriveSelect();
   const list = visibleVideos();
   $("empty-msg").classList.toggle("hidden", list.length > 0);
-  $("video-list").innerHTML = list.map((v) => {
-    const overdue = v.deadline && v.deadline < today() &&
-      v.stage !== "entregue" && v.stage !== "postado";
-    const dates = STAGE_ORDER
-      .filter((s) => v.stageDates?.[s])
-      .map((s) => `${STAGES[s]}: ${fmtDate(v.stageDates[s])}`)
-      .join(" · ");
-    return `
-    <article class="video-card">
-      <input type="checkbox" data-select="${v.id}" ${selected.has(v.id) ? "checked" : ""} />
-      <div class="video-main">
-        <div class="video-title">
-          <span class="badge badge-${v.category}">${CATEGORIES[v.category] || v.category}</span>
-          <span class="badge badge-stage">${STAGES[v.stage] || v.stage}</span>
-          Vídeo ${String(v.number).padStart(3, "0")} — ${esc(v.title)}
-        </div>
-        <div class="video-meta">
-          ${dates ? esc(dates) : ""}
-          ${v.deadline ? ` · Prazo: <span class="${overdue ? "overdue" : ""}">${fmtDate(v.deadline)}${overdue ? " (atrasado!)" : ""}</span>` : ""}
-          ${v.link ? ` · <a href="${esc(v.link)}" target="_blank" rel="noopener">link</a>` : ""}
-          ${v.notes ? `<br>${esc(v.notes)}` : ""}
-        </div>
-        <div class="video-actions">${stageButtons(v)}</div>
-      </div>
-    </article>`;
-  }).join("");
+  if (activeTab === "postado") {
+    const aguardando = list.filter((v) => v.stage === "entregue");
+    const postados = list.filter((v) => v.stage === "postado");
+    $("video-list").innerHTML = list.length ? `
+      <h3 class="list-section-title">⏳ Aguardando postagem (${aguardando.length})</h3>
+      ${aguardando.length ? aguardando.map(videoCard).join("") : `<p class="muted">Nenhum vídeo entregue aguardando postagem.</p>`}
+      <h3 class="list-section-title">✓ Já postados (${postados.length})</h3>
+      ${postados.length ? postados.map(videoCard).join("") : `<p class="muted">Nenhum vídeo postado ainda. Quando postar, é só dar baixa aqui em cima.</p>`}
+    ` : "";
+  } else {
+    $("video-list").innerHTML = list.map(videoCard).join("");
+  }
   renderBatchBar();
 }
 
@@ -208,6 +258,8 @@ function renderBatchBar() {
   const bar = $("batch-bar");
   bar.classList.toggle("hidden", selected.size === 0);
   $("batch-count").textContent = `${selected.size} selecionado(s)`;
+  $("batch-advance").textContent =
+    activeTab === "postado" ? "✓ Dar baixa nos selecionados" : "Avançar etapa";
 }
 
 // ---------- Mudanças de etapa ----------
@@ -230,8 +282,11 @@ async function advance(v) {
 async function goBack(v) {
   if (v.stage === "editado") return setStage(v, "para_editar");
   if (v.stage === "postado") {
-    // Volta pra entregue mantendo a data original da entrega.
-    await updateDoc(doc(db, "videos", v.id), { stage: "entregue" });
+    // Desfaz a baixa: volta pra entregue mantendo a data original da entrega
+    // e limpa a data de postagem.
+    const stageDates = { ...(v.stageDates || {}) };
+    delete stageDates.postado;
+    await updateDoc(doc(db, "videos", v.id), { stage: "entregue", stageDates });
   }
 }
 
@@ -262,7 +317,7 @@ $("batch-advance").addEventListener("click", async () => {
   }
   selected.clear();
   render();
-  if (skipped) alert(`${skipped} vídeo(s) não avançaram: "Editado" só vira "Entregue" pelo envio ao Drive.`);
+  if (skipped) alert(`${skipped} vídeo(s) não avançaram: "Editado" só vira "Entregue" pelo envio ao Drive, e "Postado" já é a última etapa.`);
 });
 $("batch-delete").addEventListener("click", async () => {
   if (!confirm(`Excluir ${selected.size} demanda(s) definitivamente?`)) return;

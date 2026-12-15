@@ -216,6 +216,14 @@ label input, label select, label textarea { margin-top: .45rem; font-weight: 400
 .badge-non_shop { background: #e9eefb; color: #2b4c9b; }
 .badge-tiktok_shop { background: #fbe9f2; color: #9b2b63; }
 .badge-stage { background: var(--roxo-suave); color: var(--roxo-escuro); }
+.badge-aguardando { background: #fdf0d5; color: #8a5a00; }
+.badge-postado { background: #e2f4e4; color: #1e6b2e; }
+.list-section-title {
+  font-size: 1.45rem; font-weight: 600; margin: .6rem 0 -.2rem;
+}
+.list-section-title:first-child { margin-top: 0; }
+.drive-link { color: var(--roxo-escuro); font-weight: 650; text-decoration-color: var(--roxo-claro); text-underline-offset: 3px; }
+.drive-link:hover { color: var(--roxo); }
 .video-actions { display: flex; gap: .55rem; flex-wrap: wrap; margin-top: .95rem; }
 .overdue { color: var(--vermelho); font-weight: 700; }
 
