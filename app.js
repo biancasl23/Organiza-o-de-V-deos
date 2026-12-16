@@ -44,7 +44,9 @@ let currentUser = null;
 let videos = [];        // demandas (tempo real)
 let uploads = [];       // vídeos prontos no Drive (tempo real)
 let driveSettings = {}; // IDs das pastas salvos
-let activeTab = "todos";
+let activeTab = "demandas"; // demandas | drive | postado
+let stageFilter = "todos";  // todos | para_editar | editado | entregue
+let counterPeriod = "7";    // 7 | 15 | 30 | total
 let selected = new Set();
 let unsubscribers = [];
 
@@ -122,34 +124,97 @@ function countIn(list, days) {
   const from = daysAgo(days);
   return list.filter((v) => (v.createdDate || "") >= from).length;
 }
+const PERIOD_LABELS = { "7": "últimos 7 dias", "15": "últimos 15 dias", "30": "último 1 mês", total: "desde o começo" };
 function renderCounters() {
   const groups = [
-    ["Non-Shop", videos.filter((v) => v.category === "non_shop")],
-    ["TikTok Shop", videos.filter((v) => v.category === "tiktok_shop")],
-    ["Total", videos],
+    ["non_shop", "Non-Shop", videos.filter((v) => v.category === "non_shop")],
+    ["tiktok_shop", "TikTok Shop", videos.filter((v) => v.category === "tiktok_shop")],
+    ["total", "Total", videos],
   ];
-  $("counters").innerHTML = groups.map(([label, list]) => `
-    <div class="counter-card">
-      <h3>${label}</h3>
-      <div class="counter-nums">
-        <div><b>${countIn(list, 7)}</b><span>7 dias</span></div>
-        <div><b>${countIn(list, 15)}</b><span>15 dias</span></div>
-        <div><b>${countIn(list, 30)}</b><span>1 mês</span></div>
-        <div><b>${list.length}</b><span>total</span></div>
+  const periodValue = (list, period) => period === "total" ? list.length : countIn(list, Number(period));
+  $("counters").innerHTML = groups.map(([key, label, list]) => `
+    <div class="counter-card cat-${key}">
+      <div class="counter-top"><h3>${label}</h3><span class="counter-period-label">${PERIOD_LABELS[counterPeriod]}</span></div>
+      <div class="counter-big">${periodValue(list, counterPeriod)}</div>
+      <div class="counter-caption">demanda(s) entraram no período</div>
+      <div class="counter-periods">
+        ${[["7","7 dias"],["15","15 dias"],["30","1 mês"],["total","Total"]].map(([p, l]) =>
+          `<div class="${counterPeriod === p ? "selected" : ""}"><b>${periodValue(list, p)}</b><span>${l}</span></div>`).join("")}
+      </div>
+      <div class="counter-stages">
+        ${STAGE_ORDER.map((st) => `<span class="stage-count badge-stage-${st}">${STAGES[st]}: ${list.filter((v) => v.stage === st).length}</span>`).join("")}
       </div>
     </div>`).join("");
+  renderQueue();
+  renderTabCounts();
 }
 
+function renderQueue() {
+  const icons = { para_editar: "✂️", editado: "🎞️", entregue: "📁", postado: "✅" };
+  const labels = { para_editar: "Para editar", editado: "Editados", entregue: "Aguardando postagem", postado: "Já postados" };
+  const overdue = videos.filter((v) => v.deadline && v.deadline < today() && v.stage !== "entregue" && v.stage !== "postado").length;
+  $("queue-strip").innerHTML =
+    STAGE_ORDER.map((st) => `
+      <button class="queue-card queue-${st}" data-queue="${st}" type="button">
+        <span class="queue-dot" aria-hidden="true">${icons[st]}</span>
+        <span><b>${videos.filter((v) => v.stage === st).length}</b><span>${labels[st]}</span></span>
+      </button>`).join("") +
+    (overdue ? `<div class="overdue-alert">⚠️ ${overdue} demanda(s) com prazo vencido — elas aparecem primeiro na lista.</div>` : "");
+}
+
+function renderTabCounts() {
+  const aguardando = videos.filter((v) => v.stage === "entregue").length;
+  document.querySelectorAll("[data-primary]").forEach((tab) => {
+    const base = { demandas: "Demandas", drive: "📁 Drive", postado: "Postados" }[tab.dataset.primary];
+    const count = tab.dataset.primary === "postado" && aguardando
+      ? `<span class="tab-count">${aguardando}</span>` : "";
+    tab.innerHTML = base + count;
+  });
+}
+
+$("period-selector").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-period]");
+  if (!btn) return;
+  counterPeriod = btn.dataset.period;
+  document.querySelectorAll(".period-btn").forEach((b) => b.classList.toggle("active", b === btn));
+  renderCounters();
+});
+$("queue-strip").addEventListener("click", (e) => {
+  const card = e.target.closest("[data-queue]");
+  if (!card) return;
+  const st = card.dataset.queue;
+  if (st === "postado" || st === "entregue") { switchPrimary("postado"); }
+  else { switchPrimary("demandas"); setStageFilter(st); }
+  document.getElementById("tabs").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
 // ---------- Lista de vídeos ----------
+function sortByDeadline(list) {
+  // Prazo mais próximo primeiro: vencidos no topo, depois os próximos
+  // vencimentos, depois sem prazo (por etapa e número).
+  const rank = (v) => {
+    const done = v.stage === "entregue" || v.stage === "postado";
+    if (v.deadline && v.deadline < today() && !done) return 0;
+    if (v.deadline && !done) return 1;
+    if (!done) return 2;
+    return 3;
+  };
+  return [...list].sort((a, b) =>
+    rank(a) - rank(b) ||
+    (a.deadline || "9999").localeCompare(b.deadline || "9999") ||
+    STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage) ||
+    (a.number || 0) - (b.number || 0));
+}
+
 function visibleVideos() {
   const term = $("search").value.trim().toLowerCase();
   const cat = $("filter-category").value;
   const list = videos.filter((v) => {
     // Aba Postados: mostra os entregues (aguardando postagem) E os já postados,
-    // pra dar baixa ali mesmo. Nas outras abas, filtra pela etapa da aba.
+    // pra dar baixa ali mesmo. Em Demandas, filtra pela etapa escolhida.
     if (activeTab === "postado") {
       if (v.stage !== "entregue" && v.stage !== "postado") return false;
-    } else if (activeTab !== "todos" && activeTab !== "drive" && v.stage !== activeTab) {
+    } else if (stageFilter !== "todos" && v.stage !== stageFilter) {
       return false;
     }
     if (cat && v.category !== cat) return false;
@@ -170,7 +235,7 @@ function visibleVideos() {
       .sort((a, b) => (b.stageDates?.postado || "").localeCompare(a.stageDates?.postado || ""));
     return [...aguardando, ...postados];
   }
-  return list;
+  return sortByDeadline(list);
 }
 
 // Upload do Drive vinculado à demanda (o mais recente), se houver.
@@ -206,7 +271,7 @@ function videoCard(v) {
     .map((s) => `${STAGES[s]}: ${fmtDate(v.stageDates[s])}`)
     .join(" · ");
   // Na aba Postados o selo mostra a situação da postagem.
-  let stageBadge = `<span class="badge badge-stage">${STAGES[v.stage] || v.stage}</span>`;
+  let stageBadge = `<span class="badge badge-stage-${v.stage}">${STAGES[v.stage] || v.stage}</span>`;
   if (activeTab === "postado" && v.stage === "entregue") {
     stageBadge = `<span class="badge badge-aguardando">⏳ Aguardando postagem</span>`;
   } else if (activeTab === "postado" && v.stage === "postado") {
@@ -214,17 +279,17 @@ function videoCard(v) {
   }
   const up = activeTab === "postado" ? driveUploadFor(v) : null;
   return `
-  <article class="video-card">
+  <article class="video-card stage-${v.stage}">
     <input type="checkbox" data-select="${v.id}" ${selected.has(v.id) ? "checked" : ""} />
     <div class="video-main">
-      <div class="video-title">
+      <div class="video-badges">
         <span class="badge badge-${v.category}">${CATEGORIES[v.category] || v.category}</span>
         ${stageBadge}
-        Vídeo ${String(v.number).padStart(3, "0")} — ${esc(v.title)}
+        ${v.deadline ? `<span class="badge badge-deadline ${overdue ? "overdue-badge" : ""}">📅 Prazo ${fmtDate(v.deadline)}${overdue ? " · atrasado!" : ""}</span>` : ""}
       </div>
+      <div class="video-title"><span class="video-number">Vídeo ${String(v.number).padStart(3, "0")}</span> — ${esc(v.title)}</div>
       <div class="video-meta">
         ${dates ? esc(dates) : ""}
-        ${v.deadline ? ` · Prazo: <span class="${overdue ? "overdue" : ""}">${fmtDate(v.deadline)}${overdue ? " (atrasado!)" : ""}</span>` : ""}
         ${up ? `<br>📁 <a class="drive-link" href="${esc(up.webViewLink)}" target="_blank" rel="noopener">Abrir no Drive</a> <span class="muted small">${esc(up.fileName || "")}</span>` : ""}
         ${v.link ? ` · <a href="${esc(v.link)}" target="_blank" rel="noopener">link</a>` : ""}
         ${v.notes ? `<br>${esc(v.notes)}` : ""}
@@ -239,17 +304,46 @@ function render() {
   renderDriveSelect();
   const list = visibleVideos();
   $("empty-msg").classList.toggle("hidden", list.length > 0);
+  $("empty-text").innerHTML = activeTab === "postado"
+    ? "<strong>Nada aguardando postagem.</strong>"
+    : "<strong>Nenhum vídeo aqui ainda.</strong>";
   if (activeTab === "postado") {
     const aguardando = list.filter((v) => v.stage === "entregue");
     const postados = list.filter((v) => v.stage === "postado");
     $("video-list").innerHTML = list.length ? `
-      <h3 class="list-section-title">⏳ Aguardando postagem (${aguardando.length})</h3>
-      ${aguardando.length ? aguardando.map(videoCard).join("") : `<p class="muted">Nenhum vídeo entregue aguardando postagem.</p>`}
-      <h3 class="list-section-title">✓ Já postados (${postados.length})</h3>
-      ${postados.length ? postados.map(videoCard).join("") : `<p class="muted">Nenhum vídeo postado ainda. Quando postar, é só dar baixa aqui em cima.</p>`}
-    ` : "";
+      <div class="posted-groups">
+        <section>
+          <h3 class="list-section-title">⏳ Aguardando postagem <span class="group-count">${aguardando.length}</span></h3>
+          <div class="group-cards">
+            ${aguardando.length ? aguardando.map(videoCard).join("") : `<div class="group-empty">Nenhum vídeo entregue aguardando postagem.</div>`}
+          </div>
+        </section>
+        <section>
+          <h3 class="list-section-title">✓ Já postados <span class="group-count">${postados.length}</span></h3>
+          <div class="group-cards">
+            ${postados.length ? postados.map(videoCard).join("") : `<div class="group-empty">Nenhum vídeo postado ainda. Quando postar, é só dar baixa aqui do lado.</div>`}
+          </div>
+        </section>
+      </div>` : "";
+  } else if (list.length) {
+    // Demandas sempre separadas por categoria, lado a lado no notebook.
+    const cats = ["non_shop", "tiktok_shop"]
+      .map((cat) => [cat, list.filter((v) => v.category === cat)])
+      .filter(([, items]) => items.length);
+    $("video-list").innerHTML = `
+      <div class="category-groups ${cats.length === 1 ? "single" : ""}">
+        ${cats.map(([cat, items]) => `
+          <section class="category-group">
+            <div class="group-head">
+              <h3>${CATEGORIES[cat]}</h3>
+              <span class="group-count">${items.length}</span>
+              <span class="group-line"></span>
+            </div>
+            <div class="group-cards">${items.map(videoCard).join("")}</div>
+          </section>`).join("")}
+      </div>`;
   } else {
-    $("video-list").innerHTML = list.map(videoCard).join("");
+    $("video-list").innerHTML = "";
   }
   renderBatchBar();
 }
@@ -330,15 +424,28 @@ $("batch-delete").addEventListener("click", async () => {
 $("batch-clear").addEventListener("click", () => { selected.clear(); render(); });
 
 // ---------- Abas, busca e filtro ----------
-$("tabs").addEventListener("click", (e) => {
-  const tab = e.target.closest("[data-tab]");
-  if (!tab) return;
-  activeTab = tab.dataset.tab;
-  document.querySelectorAll(".tab").forEach((t) =>
-    t.classList.toggle("active", t === tab));
-  $("videos-area").classList.toggle("hidden", activeTab === "drive");
-  $("drive-area").classList.toggle("hidden", activeTab !== "drive");
+function switchPrimary(primary) {
+  activeTab = primary;
+  document.querySelectorAll("[data-primary]").forEach((t) =>
+    t.classList.toggle("active", t.dataset.primary === primary));
+  $("videos-area").classList.toggle("hidden", primary === "drive");
+  $("drive-area").classList.toggle("hidden", primary !== "drive");
+  $("stage-chips").classList.toggle("hidden", primary !== "demandas");
   render();
+}
+function setStageFilter(stage) {
+  stageFilter = stage;
+  document.querySelectorAll("[data-stage]").forEach((c) =>
+    c.classList.toggle("active", c.dataset.stage === stage));
+  render();
+}
+$("tabs").addEventListener("click", (e) => {
+  const tab = e.target.closest("[data-primary]");
+  if (tab) switchPrimary(tab.dataset.primary);
+});
+$("stage-chips").addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-stage]");
+  if (chip) setStageFilter(chip.dataset.stage);
 });
 $("search").addEventListener("input", render);
 $("filter-category").addEventListener("change", render);
@@ -436,14 +543,15 @@ $("edit-delete").addEventListener("click", async () => {
 
 // ---------- Aba Drive ----------
 function openDriveFor(videoId) {
-  document.querySelector('[data-tab="drive"]').click();
+  switchPrimary("drive");
   $("drive-video-select").value = videoId;
 }
 
 function renderDriveSelect() {
   const sel = $("drive-video-select");
   const current = sel.value;
-  const pending = videos.filter((v) => v.stage === "para_editar" || v.stage === "editado");
+  const pending = sortByDeadline(videos.filter((v) => v.stage === "para_editar" || v.stage === "editado"))
+    .sort((a, b) => a.category.localeCompare(b.category) || (a.number || 0) - (b.number || 0));
   sel.innerHTML = pending.length
     ? pending.map((v) =>
         `<option value="${v.id}">${CATEGORIES[v.category]} — Vídeo ${String(v.number).padStart(3, "0")} — ${esc(v.title)} (${STAGES[v.stage]})</option>`
@@ -455,17 +563,22 @@ function renderDriveSelect() {
 function renderDriveList() {
   const folderLink = driveSettings.folderLink;
   $("drive-folder-link").innerHTML = folderLink
-    ? `Pasta: <a href="${esc(folderLink)}" target="_blank" rel="noopener">${esc(driveFolderName)}</a>`
-    : "A pasta do Drive é criada no primeiro envio.";
+    ? `Pasta: <a href="${esc(folderLink)}" target="_blank" rel="noopener">${esc(driveFolderName)}</a> — separada em Non-Shop e TikTok Shop.`
+    : "A pasta do Drive é criada no primeiro envio, já separada em Non-Shop e TikTok Shop.";
   $("drive-empty").classList.toggle("hidden", uploads.length > 0);
-  $("drive-list").innerHTML = uploads.map((u) => `
+  const item = (u) => `
     <div class="drive-item">
       <span>
-        <span class="badge badge-${u.category}">${CATEGORIES[u.category] || u.category}</span>
         <a href="${esc(u.webViewLink)}" target="_blank" rel="noopener">${esc(u.fileName)}</a>
-        <span class="muted small"> · ${fmtDate(u.uploadedDate)} · por ${esc(u.uploadedBy || "")}</span>
+        <span class="muted small"><br>${fmtDate(u.uploadedDate)} · por ${esc(u.uploadedBy || "")}</span>
       </span>
-    </div>`).join("");
+      <span class="badge badge-${u.category}">${CATEGORIES[u.category] || u.category}</span>
+    </div>`;
+  $("drive-list").innerHTML = ["non_shop", "tiktok_shop"].map((cat) => {
+    const items = uploads.filter((u) => u.category === cat);
+    if (!items.length) return "";
+    return `<h3 class="drive-group-title">${CATEGORIES[cat]} (${items.length})</h3>` + items.map(item).join("");
+  }).join("");
 }
 
 $("drive-upload-btn").addEventListener("click", async () => {

@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#4e3a5c" />
+  <meta name="theme-color" content="#3b2c47" />
+  <meta name="description" content="Organização de demandas de vídeos Non-Shop e TikTok Shop: edição, entrega pelo Drive e postagem." />
   <title>Organização de Vídeos</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎬</text></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%234e3a5c%22/><path d=%22M38 30l34 20-34 20z%22 fill=%22%23f4eee3%22/></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=20261215-2" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -17,7 +18,8 @@
   <!-- Tela: falta configurar o Firebase -->
   <section id="setup-screen" class="center-screen hidden">
     <div class="card center-card">
-      <h1>🎬 Organização de Vídeos</h1>
+      <div class="brand-mark" aria-hidden="true">▶</div>
+      <h1>Organização de Vídeos</h1>
       <p><strong>Quase lá!</strong> Falta só colar a configuração do Firebase.</p>
       <p>Abra o arquivo <code>firebase-config.js</code> e troque os valores
          <code>COLE_AQUI...</code> pelos dados do seu projeto, seguindo o
@@ -29,9 +31,11 @@
   <!-- Tela: login -->
   <section id="login-screen" class="center-screen hidden">
     <div class="card center-card">
-      <h1>🎬 Organização de Vídeos</h1>
-      <p>Entre com sua conta do Google para acessar as demandas
-         Non-Shop e TikTok Shop.</p>
+      <div class="brand-mark" aria-hidden="true">▶</div>
+      <p class="eyebrow">Non-Shop · TikTok Shop</p>
+      <h1>Organização de Vídeos</h1>
+      <p>Demandas, edição, entrega pelo Drive e postagem — tudo num lugar só,
+         atualizado em tempo real pra você e pro Heliton.</p>
       <button id="login-btn" class="btn btn-primary btn-big">Entrar com Google</button>
       <p id="login-error" class="error hidden"></p>
       <p class="muted">Acesso restrito aos e-mails autorizados.</p>
@@ -41,36 +45,69 @@
   <!-- App -->
   <div id="app-screen" class="hidden">
     <header class="topbar">
-      <div class="topbar-title">🎬 Organização de Vídeos</div>
-      <div class="topbar-user">
-        <span id="user-email" class="muted"></span>
-        <button id="logout-btn" class="btn btn-ghost">Sair</button>
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-mark brand-mark-small" aria-hidden="true">▶</span>
+          <span class="brand-text">
+            <strong>Organização de Vídeos</strong>
+            <small>Non-Shop · TikTok Shop</small>
+          </span>
+        </div>
+        <div class="topbar-user">
+          <span id="user-email" class="user-chip"></span>
+          <button id="logout-btn" class="btn btn-ghost">Sair</button>
+        </div>
       </div>
     </header>
 
     <main class="container">
-      <!-- Contadores -->
-      <section id="counters" class="counters"></section>
+      <!-- Resumo -->
+      <section class="summary" aria-label="Resumo das demandas">
+        <div class="section-head">
+          <div>
+            <h2>Resumo</h2>
+            <p class="section-sub">Quantas demandas entraram em cada categoria</p>
+          </div>
+          <div class="period-selector" id="period-selector" role="group" aria-label="Período dos contadores">
+            <button data-period="7" class="period-btn active">7 dias</button>
+            <button data-period="15" class="period-btn">15 dias</button>
+            <button data-period="30" class="period-btn">1 mês</button>
+            <button data-period="total" class="period-btn">Total</button>
+          </div>
+        </div>
+        <div id="counters" class="counters"></div>
+        <div id="queue-strip" class="queue-strip" aria-label="Fila por etapa"></div>
+      </section>
 
-      <!-- Abas -->
-      <nav class="tabs" id="tabs">
-        <button data-tab="todos" class="tab active">Todos</button>
-        <button data-tab="para_editar" class="tab">Para editar</button>
-        <button data-tab="editado" class="tab">Editados</button>
-        <button data-tab="entregue" class="tab">Entregues</button>
-        <button data-tab="postado" class="tab">Postados</button>
-        <button data-tab="drive" class="tab">📁 Drive</button>
+      <!-- Abas principais -->
+      <nav class="tabs" id="tabs" aria-label="Áreas do sistema">
+        <button data-primary="demandas" class="tab active">Demandas</button>
+        <button data-primary="drive" class="tab">📁 Drive</button>
+        <button data-primary="postado" class="tab">Postados</button>
       </nav>
 
       <!-- Área de vídeos -->
       <section id="videos-area">
+        <div class="stage-chips" id="stage-chips" role="group" aria-label="Filtrar por etapa">
+          <button data-stage="todos" class="chip active">Todas as etapas</button>
+          <button data-stage="para_editar" class="chip">Para editar</button>
+          <button data-stage="editado" class="chip">Editados</button>
+          <button data-stage="entregue" class="chip">Entregues</button>
+        </div>
+
         <div class="toolbar">
-          <input id="search" type="search" placeholder="Buscar por título ou número…" />
-          <select id="filter-category">
-            <option value="">Todas as categorias</option>
-            <option value="non_shop">Non-Shop</option>
-            <option value="tiktok_shop">TikTok Shop</option>
-          </select>
+          <label class="search-box">
+            <span class="sr-only">Buscar por título ou número</span>
+            <input id="search" type="search" placeholder="Buscar por título ou número…" />
+          </label>
+          <label class="filter-box">
+            <span class="sr-only">Filtrar por categoria</span>
+            <select id="filter-category">
+              <option value="">Todas categorias</option>
+              <option value="non_shop">Non-Shop</option>
+              <option value="tiktok_shop">TikTok Shop</option>
+            </select>
+          </label>
           <button id="add-btn" class="btn btn-primary">+ Nova demanda</button>
         </div>
 
@@ -82,47 +119,61 @@
         </div>
 
         <div id="video-list" class="video-list"></div>
-        <p id="empty-msg" class="muted center hidden">Nenhum vídeo aqui ainda.</p>
+        <div id="empty-msg" class="empty-state hidden">
+          <div class="empty-icon" aria-hidden="true">🎬</div>
+          <p id="empty-text"><strong>Nenhum vídeo aqui ainda.</strong></p>
+          <p class="muted">Cadastre uma nova demanda ou ajuste a busca e os filtros.</p>
+        </div>
       </section>
 
       <!-- Área Drive -->
       <section id="drive-area" class="hidden">
-        <div class="card">
-          <h2>Enviar vídeo pronto pro Drive</h2>
-          <p class="muted">Ao enviar, a demanda vinculada é marcada como
-             <strong>Entregue</strong> automaticamente. O arquivo vai renomeado
-             e organizado na pasta da categoria.</p>
+        <div class="drive-grid">
+          <div class="card drive-card">
+            <p class="eyebrow">Entrega</p>
+            <h2>Enviar vídeo pronto pro Drive</h2>
+            <p class="muted">Ao enviar, a demanda vinculada é marcada como
+               <strong>Entregue</strong> automaticamente. O arquivo vai renomeado
+               e organizado na pasta da categoria.</p>
 
-          <label>Demanda vinculada
-            <select id="drive-video-select"></select>
-          </label>
+            <label>Demanda vinculada
+              <select id="drive-video-select"></select>
+            </label>
 
-          <label>Arquivo do vídeo
-            <input id="drive-file" type="file" accept="video/*,.mov,.mp4,.mkv" />
-          </label>
+            <label>Arquivo do vídeo
+              <input id="drive-file" type="file" accept="video/*,.mov,.mp4,.mkv" />
+            </label>
 
-          <div id="drive-progress-wrap" class="hidden">
-            <div class="progress"><div id="drive-progress-bar"></div></div>
-            <p id="drive-progress-text" class="muted"></p>
+            <div id="drive-progress-wrap" class="hidden">
+              <div class="progress"><div id="drive-progress-bar"></div></div>
+              <p id="drive-progress-text" class="muted"></p>
+            </div>
+
+            <p id="drive-error" class="error hidden"></p>
+            <p id="drive-success" class="success hidden"></p>
+
+            <button id="drive-upload-btn" class="btn btn-primary btn-big">
+              Enviar pro Drive
+            </button>
+            <p class="muted small">Na primeira vez, o Google vai pedir autorização
+               para acessar o seu Drive. Cada pessoa conecta o próprio Drive.</p>
           </div>
 
-          <p id="drive-error" class="error hidden"></p>
-          <p id="drive-success" class="success hidden"></p>
-
-          <button id="drive-upload-btn" class="btn btn-primary btn-big">
-            Enviar pro Drive
-          </button>
-          <p class="muted small">Na primeira vez, o Google vai pedir autorização
-             para acessar o seu Drive. Cada pessoa conecta o próprio Drive.</p>
-        </div>
-
-        <div class="card">
-          <h2>Vídeos prontos no Drive</h2>
-          <p id="drive-folder-link" class="muted"></p>
-          <div id="drive-list"></div>
-          <p id="drive-empty" class="muted center hidden">Nenhum vídeo enviado ainda.</p>
+          <div class="card drive-card">
+            <p class="eyebrow">Prontos pra baixar</p>
+            <h2>Vídeos prontos no Drive</h2>
+            <p id="drive-folder-link" class="muted"></p>
+            <div id="drive-list"></div>
+            <p id="drive-empty" class="muted center hidden">Nenhum vídeo enviado ainda.<br>
+              <span class="small">Quando um vídeo for enviado, ele aparece aqui separado por categoria.</span></p>
+          </div>
         </div>
       </section>
+
+      <footer class="app-footer">
+        Para editar → Editado → Entregue pelo Drive → Postado
+        <span class="version">· novo visual · v2026.12.15</span>
+      </footer>
     </main>
   </div>
 
@@ -193,6 +244,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=20261215-2"></script>
 </body>
 </html>
